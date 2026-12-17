@@ -21,6 +21,7 @@ button,input,textarea{font:inherit;color:inherit}
 .wrap{max-width:620px;margin:0 auto;padding:0 16px}
 .top{background:var(--surface);border-top:4px solid var(--crit);border-bottom:1px solid var(--line);padding:12px 0}
 main{padding:18px 0 48px}
+.back{display:inline-block;background:none;border:0;color:var(--accent);font-weight:500;cursor:pointer;padding:0;margin-bottom:12px;text-decoration:none}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:500}
 .btn:disabled{opacity:.5;cursor:not-allowed}
@@ -43,6 +44,7 @@ textarea{resize:vertical;min-height:150px}
 .warn{color:var(--warn);font-size:13.5px}
 .crit{color:var(--crit);font-size:13.5px}
 .ok{color:var(--good);font-size:13.5px}
+.ok a{color:var(--accent);font-weight:500}
 details summary{cursor:pointer;color:var(--accent);font-weight:500}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:8px;display:none;max-width:calc(100% - 32px);z-index:9}
 </style>
@@ -52,16 +54,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:500}
 <div class="small muted">現場錄音 → 自動轉逐字稿 → 送回平台由 AI 整理</div></div></header>
 
 <main class="wrap">
-
-<section class="panel" id="setup">
-  <h2>第一次使用請先設定</h2>
-  <label class="lab" for="s-url">平台網址（Apps Script 的 /exec 網址）</label>
-  <input type="text" id="s-url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec">
-  <label class="lab" for="s-key">上傳通關碼</label>
-  <input type="password" id="s-key" placeholder="與試算表「設定」工作表相同">
-  <div class="row" style="margin-top:12px"><button class="btn" id="s-test">測試連線</button><span id="s-msg" class="small"></span></div>
-  <div class="small muted" style="margin-top:8px">設定會存在這支手機裡，下次開啟不用再填。</div>
-</section>
+<a class="back" id="back-btn" href="#">← 回平台</a>
 
 <section class="panel">
   <h2>這場會議</h2>
@@ -92,10 +85,20 @@ details summary{cursor:pointer;color:var(--accent);font-weight:500}
   <div class="small" id="f-msg" style="margin-top:8px"></div>
 </section>
 
+<details class="panel" id="setup">
+  <summary id="setup-sum">連線設定</summary>
+  <label class="lab" for="s-url">平台網址（Apps Script 的 /exec 網址）</label>
+  <input type="text" id="s-url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec">
+  <label class="lab" for="s-key">上傳通關碼</label>
+  <input type="password" id="s-key" placeholder="與試算表「設定」工作表相同">
+  <div class="row" style="margin-top:12px"><button class="btn" id="s-test">測試連線</button><span id="s-msg" class="small"></span></div>
+  <div class="small muted" style="margin-top:8px">從平台進入時會自動帶入並存於這支手機，通常不需手動修改。</div>
+</details>
+
 <details class="panel"><summary>遇到問題時</summary>
   <ul class="small muted" style="padding-left:20px">
     <li>按下錄音沒反應或說沒有權限：確認網址是 https，並在瀏覽器的網站設定允許麥克風。</li>
-    <li>上傳一直失敗：先按「測試連線」，再檢查通關碼與網址是否正確。</li>
+    <li>上傳一直失敗：打開上方「連線設定」按「測試連線」，檢查通關碼與網址是否正確。</li>
     <li>失敗的段落可以下載成檔案，之後在平台用「上傳錄音檔」處理，錄音不會遺失。</li>
     <li>逐字稿也可以直接複製，貼到平台的「新增會議記錄」。</li>
   </ul>
@@ -112,31 +115,46 @@ let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='bloc
 const g=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
 const sv=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 
-/* ---------- 設定 ---------- */
+/* ---------- 設定（從平台自動帶入並洗掉網址列參數） ---------- */
 (function init(){
-  const p=new URLSearchParams(location.search);
-  $('#s-url').value=p.get('u')||g('bls-url');
-  $('#s-key').value=p.get('k')||g('bls-key');
-  $('#f-who').value=g('bls-who');
+  const hp=new URLSearchParams(location.hash.slice(1));
+  const sp=new URLSearchParams(location.search);
+  const u=hp.get('u')||sp.get('u')||g('bls-url');
+  const k=hp.get('k')||sp.get('k')||g('bls-key');
+  const w=hp.get('w')||sp.get('w')||g('bls-who');
+  if(u){$('#s-url').value=u;sv('bls-url',u)}
+  if(k){$('#s-key').value=k;sv('bls-key',k)}
+  if(w){$('#f-who').value=w;sv('bls-who',w)}
+  if(location.hash||location.search){
+    try{history.replaceState(null,'',location.pathname)}catch(e){}
+  }
   $('#f-date').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   $('#r-text').value=g('bls-draft-'+todayKey())||'';
-  if($('#s-url').value&&$('#s-key').value)$('#setup').open=false;
+  const ok=!!(u&&k);
+  $('#setup').open=!ok;
+  $('#setup-sum').textContent=ok?'連線設定（已自動完成）':'連線設定（尚未設定，請填寫）';
+  if(u)$('#back-btn').href=u;
 })();
 function todayKey(){return $('#f-date').value||'x'}
-['s-url','s-key'].forEach(i=>$('#'+i).addEventListener('change',e=>sv('bls-'+i.slice(2),e.target.value.trim())));
+['s-url','s-key'].forEach(i=>$('#'+i).addEventListener('change',e=>{
+  const v=e.target.value.trim();sv('bls-'+i.slice(2),v);
+  if(i==='s-url'&&v)$('#back-btn').href=v;
+}));
 $('#f-who').addEventListener('change',e=>sv('bls-who',e.target.value.trim()));
 $('#r-text').addEventListener('input',()=>sv('bls-draft-'+todayKey(),$('#r-text').value));
+$('#back-btn').addEventListener('click',e=>{
+  if(!$('#s-url').value.trim()){e.preventDefault();history.back()}
+});
 
 /* ---------- 與 GAS 溝通：Content-Type 用 text/plain 才不會被 CORS 預檢擋下 ---------- */
 function post(data){
   const url=$('#s-url').value.trim(),k=$('#s-key').value.trim();
-  if(!url||!k)return Promise.reject(new Error('請先填平台網址與通關碼'));
+  if(!url||!k){$('#setup').open=true;return Promise.reject(new Error('請先填平台網址與通關碼'))}
   return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},redirect:'follow',
     body:JSON.stringify(Object.assign({k:k},data))})
     .then(r=>r.text()).then(t=>{let j;try{j=JSON.parse(t)}catch(e){throw new Error('回應看不懂，請確認網址是 /exec 結尾且已部署為「所有人」')}
       if(!j.ok)throw new Error(j.error||'未知錯誤');return j});
 }
-// 萬一瀏覽器擋住讀取回應，改用 JSONP 問伺服器收到哪幾段
 function askSeqs(){
   return new Promise((ok,bad)=>{const cb='cb'+Math.random().toString(36).slice(2);const s=document.createElement('script');
     const to=setTimeout(()=>{delete window[cb];s.remove();bad(new Error('查詢逾時'))},15000);
@@ -163,7 +181,6 @@ $('#r-btn').onclick=()=>recOn?stopRec():startRec();
 function startRec(){
   if(!$('#f-who').value.trim()){toast('請先填記錄者姓名。');$('#f-who').focus();return}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){toast('這個瀏覽器不支援錄音，請改用 Chrome 或 Safari。');return}
-  // 自動增益＋降噪＋回音消除：圍一圈說話時收音的關鍵
   navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})
   .then(st=>{stream=st;recOn=true;t0=Date.now();
     if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>wakeL=w).catch(()=>{});
@@ -191,7 +208,6 @@ function cleanup(){
   if(qu.length)toast('錄音已停止，剩下的段落還在上傳，請先不要關掉這一頁。');
 }
 function addText(t){if(!t)return;const ta=$('#r-text');ta.value=(ta.value?ta.value.replace(/\s*$/,'')+'\n':'')+t.trim()+'\n';ta.scrollTop=ta.scrollHeight;sv('bls-draft-'+todayKey(),ta.value)}
-// 依序上傳，失敗重試 3 次，仍失敗就留著錄音不丟掉
 function pump(){
   if(busy||!qu.length)return;busy=true;const it=qu[0];ui();
   toWavParts(it.blob)
@@ -209,7 +225,6 @@ document.addEventListener('click',e=>{
     a.download='錄音第'+f.n+'段'+(/mp4/.test(f.blob.type)?'.m4a':'.webm');document.body.appendChild(a);a.click();a.remove()});
 });
 function toB64(b){return new Promise((ok,bad)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.onerror=()=>bad(new Error('讀取錄音失敗'));fr.readAsDataURL(b)})}
-// Gemini 不吃 webm，一律在這裡轉成 16kHz 單聲道 WAV
 function toWavParts(blob){
   const AC=window.AudioContext||window.webkitAudioContext,OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
   if(!AC||!OAC)return Promise.reject(new Error('這個瀏覽器無法處理錄音格式'));
@@ -241,7 +256,8 @@ $('#r-finish').onclick=()=>{
   if(!confirm('要建立會議紀錄嗎？建立後 AI 會自動整理摘要，並寄信通知全體成員。'))return;
   $('#r-finish').disabled=true;$('#f-msg').textContent='建立中…';$('#f-msg').className='small muted';
   post({action:'finish',sid:sid,who:$('#f-who').value.trim(),date:$('#f-date').value,title:$('#f-title').value.trim()})
-  .then(j=>{$('#f-msg').innerHTML='已建立 '+j.id+'，AI 整理中。'+(j.url?' <a href="'+j.url+'" target="_blank" rel="noopener">開啟平台</a>':'');
+  .then(j=>{const back=j.url||$('#s-url').value.trim();
+    $('#f-msg').innerHTML='已建立 '+j.id+'，AI 整理中。'+(back?' <a href="'+back+'">回到平台查看</a>':'');
     $('#f-msg').className='small ok';try{localStorage.removeItem('bls-draft-'+todayKey())}catch(e){}})
   .catch(e=>{$('#f-msg').textContent='建立失敗：'+e.message+'（逐字稿還在，可以複製後貼到平台）';$('#f-msg').className='small crit';$('#r-finish').disabled=false});
 };
